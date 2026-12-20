@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import './App.css';
 
-const PRESIGNED_URL_API = 'https://1pyj788lnk.execute-api.us-east-1.amazonaws.com/default/generatePresignedUrl';
-const SUBMIT_JOB_API = 'https://5vwh2kke1i.execute-api.us-east-1.amazonaws.com/default/submitJob';
+// Set these in .env (see .env.example) — they are the two API Gateway endpoints from backend/template.yaml.
+const PRESIGNED_URL_API = process.env.REACT_APP_PRESIGNED_URL_API;
+const SUBMIT_JOB_API = process.env.REACT_APP_SUBMIT_JOB_API;
 
 function App() {
   const [fullName, setFullName] = useState('');
@@ -18,6 +19,11 @@ function App() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (!PRESIGNED_URL_API || !SUBMIT_JOB_API) {
+      setStatus('API URLs are not configured: set them in .env (see .env.example) and rebuild.');
+      return;
+    }
 
     if (!fullName.trim()) {
       setStatus('Please enter your full name.');
