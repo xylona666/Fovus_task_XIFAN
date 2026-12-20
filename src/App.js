@@ -20,6 +20,11 @@ function App() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    if (!PRESIGNED_URL_API || !SUBMIT_JOB_API) {
+      setStatus('API URLs are not configured: set them in .env (see .env.example) and rebuild.');
+      return;
+    }
+
     if (!fullName.trim()) {
       setStatus('Please enter your full name.');
       return;

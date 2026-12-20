@@ -8,7 +8,7 @@ export function makeHandler({
   db = DynamoDBDocumentClient.from(new DynamoDBClient({})),
   table = process.env.TABLE_NAME,
   uuid = randomUUID,
-  now = () => new Date().toISOString(),
+  now = () => new Date(),
 } = {}) {
   return async (event) => {
     if (event.requestContext?.http?.method === "OPTIONS" || event.httpMethod === "OPTIONS") return json(204, {});
@@ -23,7 +23,10 @@ export function makeHandler({
       return json(400, { error: "inputFilePath must be a key returned by /generatePresignedUrl" });
     }
 
-    const job = { id: uuid(), fullName, inputFilePath, status: "SUBMITTED", createdAt: now() };
+    const created = now();
+    // Expire the job with its input file (the bucket deletes uploads after 30 days).
+    const expiresAt = Math.floor(created.getTime() / 1000) + 30 * 24 * 3600;
+    const job = { id: uuid(), fullName, inputFilePath, status: "SUBMITTED", createdAt: created.toISOString(), expiresAt };
     await db.send(new PutCommand({ TableName: table, Item: job, ConditionExpression: "attribute_not_exists(id)" }));
     return json(201, { job });
   };

@@ -14,7 +14,7 @@ test("presign returns a URL and a key under uploads/", async () => {
 
 test("presign rejects other extensions and path tricks", async () => {
   const handler = makePresign({ s3: {}, bucket: "b", sign: async () => "x" });
-  for (const fileName of ["a.txt", "../a.input", "", 42]) {
+  for (const fileName of ["a.txt", "../a.input", "dir\\a.input", ".input", "", 42]) {
     assert.equal((await handler(post({ fileName }))).statusCode, 400, String(fileName));
   }
 });
@@ -26,10 +26,14 @@ test("presign rejects a body that is not JSON", async () => {
 
 test("submitJob stores the job and returns it", async () => {
   const sent = [];
-  const handler = makeSubmit({ db: { send: async (c) => sent.push(c) }, table: "jobs", uuid: () => "j1", now: () => "T" });
+  const t = new Date("2026-01-01T00:00:00Z");
+  const handler = makeSubmit({ db: { send: async (c) => sent.push(c) }, table: "jobs", uuid: () => "j1", now: () => t });
   const res = await handler(post({ fullName: "  Fiona Li ", inputFilePath: "uploads/u1/data.input" }));
   assert.equal(res.statusCode, 201);
-  const expected = { id: "j1", fullName: "Fiona Li", inputFilePath: "uploads/u1/data.input", status: "SUBMITTED", createdAt: "T" };
+  const expected = {
+    id: "j1", fullName: "Fiona Li", inputFilePath: "uploads/u1/data.input", status: "SUBMITTED",
+    createdAt: "2026-01-01T00:00:00.000Z", expiresAt: t.getTime() / 1000 + 30 * 24 * 3600,
+  };
   assert.deepEqual(JSON.parse(res.body).job, expected);
   assert.deepEqual(sent[0].input.Item, expected);
   assert.equal(sent[0].input.TableName, "jobs");
@@ -44,5 +48,12 @@ test("submitJob validates input", async () => {
 test("OPTIONS preflight gets CORS headers", async () => {
   const res = await makePresign({ s3: {}, bucket: "b", sign: async () => "x" })({ httpMethod: "OPTIONS" });
   assert.equal(res.statusCode, 204);
-  assert.ok(res.headers["Access-Control-Allow-Origin"]);
+  assert.equal(res.headers["Access-Control-Allow-Origin"], process.env.ALLOWED_ORIGIN || "*");
+});
+
+test("presign accepts names with spaces, parentheses and non-ASCII letters", async () => {
+  const handler = makePresign({ s3: {}, bucket: "b", uuid: () => "u", sign: async () => "x" });
+  for (const fileName of ["my data (1).input", "données.input", "数据.input"]) {
+    assert.equal((await handler(post({ fileName }))).statusCode, 200, fileName);
+  }
 });

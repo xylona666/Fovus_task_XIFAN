@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/xylona666/Fovus_task_XIFAN/actions/workflows/ci.yml/badge.svg)](https://github.com/xylona666/Fovus_task_XIFAN/actions/workflows/ci.yml)
 
-A React app that uploads files **straight from the browser to Amazon S3** using presigned URLs, then records each upload as a job in DynamoDB. File bytes never pass through a server, so the backend stays small, cheap and fast no matter how big the file is.
+A React app that uploads files **straight from the browser to Amazon S3** using presigned URLs, then records each upload as a job in DynamoDB. File bytes never pass through a server, so the backend stays small and cheap however large the file is (up to S3's 5 GB single-upload limit).
 
 Built as a take-home assignment for Fovus.
 
@@ -24,7 +24,12 @@ Built as a take-home assignment for Fovus.
 - **Random key prefix** (`uploads/<uuid>/<name>`) — two people uploading `data.input` never overwrite each other.
 - **Least-privilege IAM** — the presign function can only write to the bucket, the job function can only write to the table.
 - **Validation on the server**, not only in the browser — file names must end in `.input` and can't contain path characters; job paths must be keys that the presign step created.
-- **Private bucket** with public access blocked and a 30-day expiry rule.
+- **Private bucket** with public access blocked and a 30-day expiry rule; job rows expire at the same time (DynamoDB TTL), and the table has point-in-time recovery.
+
+## Not done yet
+- **No authentication or rate limiting** on the two endpoints — fine for a demo, not for a public deployment (next step: a Cognito or JWT authorizer plus API Gateway throttling).
+- **No upload size cap** — a presigned POST policy with `content-length-range` would enforce one.
+- **submitJob trusts the key** — it should `HeadObject` the file before saving the job, and accept a client idempotency key so retries can't create duplicates.
 
 ## Project layout
 ```
@@ -38,11 +43,12 @@ backend/template.yaml  AWS SAM: S3 bucket, DynamoDB table, HTTP API, both functi
 **Backend** (needs the AWS SAM CLI and AWS credentials)
 ```bash
 cd backend && npm install && npm test
-sam build && sam deploy --guided      # prints ApiUrl
+sam build && sam deploy --guided      # set AllowedOrigin to your frontend's origin; prints ApiUrl
+cd ..
 ```
 **Frontend**
 ```bash
-cp .env.example .env                  # paste ApiUrl into both variables
+cp .env.example .env                  # ApiUrl + /generatePresignedUrl and ApiUrl + /submitJob
 npm install && npm start              # http://localhost:3000
 ```
 

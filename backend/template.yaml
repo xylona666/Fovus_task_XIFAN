@@ -6,6 +6,7 @@ Parameters:
   AllowedOrigin:
     Type: String
     Default: "http://localhost:3000"
+    Description: Exact origin of the deployed frontend (e.g. https://uploads.example.com); used for API and S3 CORS
 
 Globals:
   Function:
@@ -42,6 +43,11 @@ Resources:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
       KeySchema: [{ AttributeName: id, KeyType: HASH }]
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
   HttpApi:
     Type: AWS::Serverless::HttpApi
@@ -73,7 +79,10 @@ Resources:
         Variables:
           TABLE_NAME: !Ref JobsTable
       Policies:
-        - DynamoDBWritePolicy: { TableName: !Ref JobsTable }
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt JobsTable.Arn
       Events:
         Api:
           Type: HttpApi
