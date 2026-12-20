@@ -1,57 +1,54 @@
-# Fovus_task_XIFAN
-A full-stack serverless file upload application built with React, AWS Lambda, API Gateway, and Amazon S3 Presigned URLs.
+# Serverless Direct-to-S3 Upload
 
-This project demonstrates a scalable cloud-native upload workflow where the frontend uploads files directly to S3 without routing file data through the backend server.
+[![ci](https://github.com/xylona666/Fovus_task_XIFAN/actions/workflows/ci.yml/badge.svg)](https://github.com/xylona666/Fovus_task_XIFAN/actions/workflows/ci.yml)
 
-##Architecture
+A React app that uploads files **straight from the browser to Amazon S3** using presigned URLs, then records each upload as a job in DynamoDB. File bytes never pass through a server, so the backend stays small, cheap and fast no matter how big the file is.
 
+Built as a take-home assignment for Fovus.
 
-
-React Frontend
-        ↓
-API Gateway
-        ↓
-AWS Lambda
-(generate presigned URL, because we wanna use URL to connect backend)
-example : https://fiona-file-upload.s3.us-east-1.amazonaws.com
-        ↓
-Browser uploads directly to S3
-        ↓
-Amazon S3 Bucket
-
- ##How to Use
-
-Step 1 — Start React Frontend
+## Architecture
 ```
-          npm install
-          npm start
-          http://localhost:3000
+                 1. POST /generatePresignedUrl      ┌─────────────────────┐
+  React app ───────────────────────────────────────►│ Lambda: presign      │──► signs a PUT URL (5 min)
+     │      ◄─── { uploadUrl, key } ─────────────────└─────────────────────┘
+     │
+     │ 2. PUT file to uploadUrl  ───────────────────► S3 bucket (private, CORS for PUT only)
+     │
+     │ 3. POST /submitJob { fullName, key }          ┌─────────────────────┐
+     └──────────────────────────────────────────────►│ Lambda: submitJob    │──► DynamoDB jobs table
+            ◄─── { job: { id, status, … } } ─────────└─────────────────────┘
 ```
 
-step 2 After opening ,Select a File and uploadb it
+## Design decisions
+- **Presigned URLs instead of proxying uploads** — Lambda payloads are capped at 6 MB and billed by time; letting the browser talk to S3 removes both limits.
+- **Random key prefix** (`uploads/<uuid>/<name>`) — two people uploading `data.input` never overwrite each other.
+- **Least-privilege IAM** — the presign function can only write to the bucket, the job function can only write to the table.
+- **Validation on the server**, not only in the browser — file names must end in `.input` and can't contain path characters; job paths must be keys that the presign step created.
+- **Private bucket** with public access blocked and a 30-day expiry rule.
 
- 
+## Project layout
+```
+src/                   React frontend (Create React App)
+backend/src/           Lambda handlers: presign.js, submitJob.js
+backend/test/          unit tests (node:test) with mocked AWS clients
+backend/template.yaml  AWS SAM: S3 bucket, DynamoDB table, HTTP API, both functions
+```
 
- ## Project Workflow
-1. User Selects a File
+## Run it
+**Backend** (needs the AWS SAM CLI and AWS credentials)
+```bash
+cd backend && npm install && npm test
+sam build && sam deploy --guided      # prints ApiUrl
+```
+**Frontend**
+```bash
+cp .env.example .env                  # paste ApiUrl into both variables
+npm install && npm start              # http://localhost:3000
+```
 
-The React frontend allows users to select a local file.
+## Problems I hit
+- **The file picker greyed out every file.** `accept=".input"` isn't a MIME type, so some browsers matched nothing. I removed it and check the extension on submit (and on the server) instead.
+- **Uploads failed with a CORS error.** S3 rejects a browser `PUT` unless the bucket has a CORS rule for that origin and method; the template now adds it.
 
-2. Frontend Requests Presigned URL
-
-Frontend sends a request to API Gateway:
-
-3. Lambda Generates Presigned URL using getSignedUrl()
-   
-5. Browser Uploads Directly to S3
-   Frontend uploads the file directly to Amazon S3 using:
-
-
-
-## some challange
-
-- Q : i can not choose any document(all of them are click forbidden)
-  solution : delete accept=".input” but test the type of docuemnt when submitting it
-- Q : can not upload document successfully
-  A : by checking web brower console, find that we do not set CORS
-
+## Tech stack
+React · AWS Lambda (Node.js 20) · API Gateway (HTTP API) · Amazon S3 · DynamoDB · AWS SAM · GitHub Actions
